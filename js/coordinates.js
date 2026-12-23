@@ -2,6 +2,38 @@ export function mapLat(y, imageHeight, invertY) {
   return invertY ? imageHeight - y : y;
 }
 
+// Return null for a name so ordinary searches keep their existing behavior.
+export function parseCoordinateSearch(text, width, height) {
+  const value = text.trim();
+  const match = /^(?:x\s*:?\s*)?(-?\d+)(?:\s*,\s*|\s+)(?:y\s*:?\s*)?(-?\d+)$/i.exec(value);
+  if (!match) {
+    if (/^(?:x\s*:?\s*)?-?\d[\d.,\s:y+-]*$/i.test(value) || /^x\s*:/i.test(value)) {
+      return { error: 'Enter two whole numbers, like 1355, 3539.' };
+    }
+    return null;
+  }
+  const x = Number(match[1]), y = Number(match[2]);
+  if (!width || !height) return { error: 'Map is still loading.' };
+  if (x < 0 || y < 0 || x >= width || y >= height) {
+    return { error: 'Use X 0–' + (width - 1) + ' and Y 0–' + (height - 1) + '.' };
+  }
+  return { x, y };
+}
+
+export function localeAtTile(data, { x, y }) {
+  const size = data?.chunk_size;
+  const row = data?.chunk_rows?.[Math.floor(y / size)];
+  if (!row) return '';
+  const column = Math.floor(x / size);
+  // Each nonempty run is start:endExclusive:localeId in chunk coordinates.
+  for (const run of row.split(' ')) {
+    const [start, end, id] = run.split(':').map(Number);
+    if (column < start) break;
+    if (column < end) return data.locales.find(item => item.id === id)?.name || '';
+  }
+  return '';
+}
+
 export function gameXYFromLatLng(latlng, { imageWidth, imageHeight, invertY, clamp }) {
   const x = clamp(Math.round(latlng.lng), 0, imageWidth);
   const yTop = clamp(Math.round(latlng.lat), 0, imageHeight);

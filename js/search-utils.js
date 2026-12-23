@@ -13,12 +13,13 @@ export function createSearchRegex(term, exact) {
   return new RegExp(exact ? `^${escaped}$` : escaped, 'i');
 }
 
-export function findSearchEntryByName(searchItems, name) {
+export function findSearchEntryByName(searchItems, name, preferredFloor) {
   const normalized = normalizeName(name);
   if (!normalized) return null;
-  return searchItems.find(item => (
+  const matches = searchItems.filter(item => (
     item.normalized === normalized || item.normalizedAliases?.includes(normalized)
-  )) || null;
+  ));
+  return (preferredFloor && matches.find(item => item.floor === preferredFloor)) || matches[0] || null;
 }
 
 export function findSearchSuggestions({
@@ -37,10 +38,12 @@ export function findSearchSuggestions({
     const indexes = terms.map(value => value.indexOf(clean)).filter(index => index !== -1);
     const idx = indexes.length ? Math.min(...indexes) : -1;
     if (idx === -1) continue;
-    matches.push({ entry, idx });
+    matches.push({ entry, idx, exact: terms.includes(clean) });
   }
   matches.sort((a, b) => {
+    if (a.exact !== b.exact) return a.exact ? -1 : 1;
     if (a.idx !== b.idx) return a.idx - b.idx;
+    if (!!a.entry.unmapped !== !!b.entry.unmapped) return a.entry.unmapped ? 1 : -1;
     const ta = Number.isFinite(searchTypeOrder[a.entry.type]) ? searchTypeOrder[a.entry.type] : 99;
     const tb = Number.isFinite(searchTypeOrder[b.entry.type]) ? searchTypeOrder[b.entry.type] : 99;
     if (ta !== tb) return ta - tb;

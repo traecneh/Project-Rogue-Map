@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXTRACTED_DIR = ROOT / ".analysis" / "rogue_data_vpack_2026-09-02"
+DEFAULT_EXTRACTED_DIR = ROOT / ".analysis" / "rogue_data_vpack_2026-12-23"
 DEFAULT_OUTPUT = DEFAULT_EXTRACTED_DIR / "Safe_Zones_candidate.png"
 LIVE_OUTPUT = (ROOT / "img" / "Safe_Zones.png").resolve()
 CHUNK_SIZE = 16

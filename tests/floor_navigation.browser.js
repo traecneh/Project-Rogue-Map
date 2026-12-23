@@ -104,6 +104,28 @@ async (page) => {
   check(search.floor === 'underground' && Math.abs(search.x - 5320) < 1 && Math.abs(search.y - 680) < 1, 'First Underground search must focus Grell');
   results.push('First-visit search destination');
 
+  const searchBox = page.getByRole('searchbox', { name: 'Search names' });
+  const collapsed = () => page.locator('#panel').evaluate(el => el.classList.contains('collapsed'));
+  await ready('?x=3415&y=3722&label=Old&source=codex');
+  await searchBox.fill('IoD');
+  await page.getByRole('button', { name: /Isle Of Dread.*UG/ }).click();
+  const shared = new URL(page.url());
+  check(shared.searchParams.get('floor') === 'underground' && shared.searchParams.get('source') === 'codex', 'Share the selected floor and preserve unrelated parameters');
+  check(!shared.searchParams.has('x') && !shared.searchParams.has('y') && !shared.searchParams.has('label'), 'New search supersedes the previous coordinate pin');
+  check(!await collapsed(), 'Desktop search keeps the controls open');
+  await ready(shared.search);
+  const isle = await view();
+  check(isle.floor === 'underground' && isle.x === 7288 && isle.y === 744, 'Reopen the underground Isle of Dread via its shared URL');
+  const highlight = await page.evaluate(() => Object.values(window.floorTestMap._layers)
+    .filter(layer => layer.options?.className === 'locale-search-highlight')
+    .map(layer => layer.getBounds().contains(window.floorTestMap.getCenter())));
+  check(highlight.length === 1 && highlight[0], 'Restore the highlight around the selected locale');
+  await searchBox.fill('');
+  check(!new URL(page.url()).searchParams.has('floor'), 'Clear floor when clearing search');
+  await ready('?q=IoD');
+  check((await view()).floor === 'overworld', 'Legacy name-only links keep the original destination');
+  results.push('Shared locale floor, aliases, coordinate replacement and desktop controls');
+
   await ready();
   await page.getByRole('button', { name: 'Caves', exact: true }).click();
   await setView(1095.5, 1862.5, 2);
@@ -142,6 +164,34 @@ async (page) => {
   await page.getByRole('button', { name: 'Monsters', exact: true }).click();
   await page.screenshot({ path: 'output/playwright/floor-navigation-desktop.png' });
   results.push('Mobile floor controls');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready('?x=7288&y=770');
+  check(await collapsed() && (await view()).floor === 'underground', 'Mobile pin link reveals the destination');
+  await page.getByRole('button', { name: 'Expand panel' }).click();
+  await searchBox.fill('IoD');
+  await page.getByRole('button', { name: /Isle Of Dread.*UG/ }).click();
+  check(await collapsed(), 'Mobile result selection collapses controls');
+  await ready('?search=Cinderbone+Harrower');
+  check(!await collapsed() && (await page.locator('#searchStatus').innerText()).includes('No known spawn'), 'Unmapped links keep their explanation visible');
+  check(await page.locator('#pillMonsters').getAttribute('aria-pressed') === 'false', 'Unmapped monster links do not enable an empty monster layer');
+  await page.screenshot({ path: 'output/playwright/unmapped-mobile.png' });
+  await searchBox.fill('Goblin');
+  await searchBox.press('Enter');
+  check(!await collapsed() && (await page.locator('#searchStatus').innerText()).includes('No known spawn'), 'An exact unmapped name takes precedence over partial matches');
+  await searchBox.fill('Grell');
+  await searchBox.press('Enter');
+  check(await collapsed() && (await view()).floor === 'underground' && !await page.locator('#searchStatus').textContent(), 'Mapped search clears the notice and reveals the destination');
+  await ready(shared.search);
+  check(await collapsed() && (await view()).floor === 'underground', 'Shared mobile searches reveal the selected floor');
+  await page.screenshot({ path: 'output/playwright/iod-mobile.png' });
+  await page.route('**/data/encounters.json', route => route.abort(), { times: 1 });
+  await ready('?search=Death+Tyrant');
+  check(!await collapsed() && (await page.locator('#searchStatus').innerText()).includes('could not load'), 'A failed encounter download is distinct from missing spawns');
+  await ready('?search=Death+Tyrant');
+  await page.waitForFunction(() => Object.values(window.floorTestMap._layers).some(layer =>
+    layer.options?.pane === 'chunk' && layer.getElement?.()?.textContent.includes('Death Tyrant')));
+  check(await collapsed() && !(await page.locator('#searchStatus').textContent()), 'Mapped monster link shows encounters and clears the failure message');
+  results.push('Mobile coordinate links, search results, unmapped names and failed downloads');
   check(errors.length === 0, 'Browser errors: ' + errors.join('; '));
   return { passed: results, browserErrors: errors };
 }

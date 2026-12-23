@@ -6,6 +6,7 @@ import json
 import sys
 from array import array
 from collections import deque
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,7 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXTRACTED_DIR = ROOT / ".analysis" / "rogue_data_vpack_2026-09-02"
+DEFAULT_EXTRACTED_DIR = ROOT / ".analysis" / "rogue_data_vpack_2026-12-23"
 DEFAULT_IMAGE_OUTPUT = DEFAULT_EXTRACTED_DIR / "Locales_candidate.png"
 DEFAULT_DATA_OUTPUT = DEFAULT_EXTRACTED_DIR / "locales_candidate.json"
 LIVE_IMAGE_OUTPUT = (ROOT / "img" / "Locales.png").resolve()
@@ -362,6 +363,19 @@ def build_metadata(
                 )
         items.append({"id": locale_id, **definition, "chunks": counts[locale_id], "floors": floors})
 
+    # Sparse runs per chunk row. Bounds alone include holes and unrelated tiles.
+    chunk_rows = []
+    for y in range(MAP_CHUNK_ROWS):
+        row = values[y * width : (y + 1) * width]
+        runs = []
+        start = 0
+        for locale_id, group in groupby(row):
+            end = start + len(list(group))
+            if locale_id:
+                runs.append(f"{start}:{end}:{locale_id}")
+            start = end
+        chunk_rows.append(" ".join(runs))
+
     return {
         "schema_version": 1,
         "generated_at": payload.get("generated_at"),
@@ -372,6 +386,7 @@ def build_metadata(
         "map_width": width * CHUNK_SIZE,
         "map_height": MAP_CHUNK_ROWS * CHUNK_SIZE,
         "source_grid_height": height,
+        "chunk_rows": chunk_rows,
         "locales": items,
         "labels": labels,
     }

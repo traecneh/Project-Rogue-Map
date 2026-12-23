@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-09-02T01:35:28Z",
+  "generated_at": "2026-09-10T16:54:30Z",
   "source": "warfronts.json",
   "source_encoding": "row-major signed-int16 little-endian; warfront id per chunk, 0 means none",
   "chunk_size": 16,

@@ -25,6 +25,13 @@ Test-Path ".analysis\rogue_data_vpack_YYYY-MM-DD\warfronts.json"
 
 All six commands should print `True`.
 
+Record the client build when extracting the data. Use the last confirmed installation in the launcher log.
+
+```powershell
+Select-String -LiteralPath "C:\Users\traec\Desktop\Project Rogue\Updater\updater.log" -Pattern '(?:Installed release|Up to date, release) (\d{4}-\d{2}-\d{2}_\d{6})$' |
+  Select-Object -Last 1 | ForEach-Object { $_.Matches[0].Groups[1].Value }
+```
+
 ## 2. Render A Candidate
 
 Render to `.analysis` first. Do not write directly to `img\Map_Combined.png` until the candidate is inspected.
@@ -123,6 +130,8 @@ python tools\generate_warfront_overlay.py `
 ```
 
 ## 5. Run Map Health Checks
+
+When promoting the reviewed map, set the `.client-release strong` text in `index.html` to the build recorded at extraction. This keeps the map label accurate even when the Codex or launcher updates independently.
 
 ```powershell
 python tools\run_map_update_checks.py --extracted-dir .analysis\rogue_data_vpack_YYYY-MM-DD

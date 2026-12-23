@@ -26,27 +26,34 @@
 <body>
   <div id="app">
     <div id="map" aria-label="Game Map"></div>
+    <div id="mapMenu" role="group" aria-labelledby="mapMenuTitle" hidden></div>
+    <div id="mapToast" role="status"></div>
 
     <!-- UI Panel: presentation stays separate from the map renderer. -->
     <aside id="panel" aria-label="Controls">
       <div class="panel-top">
         <header>
-          <h1>Project Rogue Map</h1>
+          <div class="map-heading">
+            <h1>Project Rogue Map</h1>
+            <div class="client-release" title="Project Rogue client release used for the map terrain and region layers">Game build <strong>2026-12-21_210104</strong></div>
+          </div>
           <button id="btnCollapse" type="button" title="Collapse panel" aria-label="Collapse panel" aria-controls="panelSearch panelFloor panelSections panelFooter">⟨</button>
         </header>
         <section class="group" id="panelSearch">
-          <label class="search-label" for="search">Search names</label>
+          <label class="search-label" for="search">Search names or coordinates</label>
           <div class="search-wrap">
             <input
               id="search"
               type="search"
-              placeholder="Type to find a monster or place"
+              placeholder="Search monsters, places or coordinates"
               autocomplete="off"
               aria-autocomplete="list"
               aria-controls="searchSuggestions"
+              aria-describedby="searchStatus"
             >
-            <div id="searchSuggestions" class="search-suggestions" role="listbox" aria-label="Matching names"></div>
+            <div id="searchSuggestions" class="search-suggestions" role="listbox" aria-label="Search results"></div>
           </div>
+          <div id="searchStatus" role="status"></div>
         </section>
         <section class="group" id="panelFloor">
           <div class="group-title">Floor</div>

@@ -29,6 +29,7 @@ import {
 } from './config.js';
 import { clamp, debounce, escHtml, readCssVar } from './dom-utils.js';
 import { createMapTools } from './map-tools.js';
+import { createMapMenu } from './map-menu.js';
 import { createChunkLabelLayoutCache } from './chunk-label-layout-cache.js';
 import { monsterViewportBuffer, monsterViewportNeedsRefresh } from './monster-viewport-state.js';
 import {
@@ -39,6 +40,8 @@ import {
   floorLabelForX as floorLabelForXValue,
   floorViewportBounds as floorViewportBoundsForConfig,
   gameXYFromLatLng,
+  localeAtTile,
+  parseCoordinateSearch,
   mapLat as mapLatValue
 } from './coordinates.js';
 import {
@@ -74,6 +77,7 @@ import {
 } from './monster-filter-state.js';
 import {
   coordinateTargetFromUrlSearch,
+  urlWithPin,
   normalizeCoordinateTarget as normalizeCoordinateTargetValue,
   searchTermFromUrlSearch,
   urlWithSearchTerm
@@ -121,6 +125,7 @@ import {
     zoomAnimation: false,
     fadeAnimation: false,
     inertia: true,
+    tapHold: false,
     preferCanvas: true,
     maxBoundsViscosity: 1
   });
@@ -189,6 +194,7 @@ import {
   let localeOverlay = null;
   let warfrontOverlay = null;
   let coordinateUrlMarker = null;
+  let pin = null, localeGrid = null;
 
   // -------- UI hooks --------
   const $ = sel => document.querySelector(sel);
@@ -209,6 +215,7 @@ import {
   const btnFloorUnderground = $('#btnFloorUnderground');
   const searchInput  = $('#search');
   const searchSuggestions = $('#searchSuggestions');
+  const searchStatus = $('#searchStatus');
   const monsterLevelMinSelect = $('#monsterLevelMin');
   const monsterLevelMaxSelect = $('#monsterLevelMax');
   const monsterLevelExclusiveBtn = $('#monsterLevelExclusive');
@@ -225,9 +232,9 @@ import {
     return searchTermFromUrlSearch(window.location.search);
   }
 
-  function persistSearchToUrl(term) {
+  function persistSearchToUrl(term, floor) {
     if (typeof window === 'undefined' || !window.history?.replaceState) return;
-    const next = urlWithSearchTerm(window.location, term);
+    const next = urlWithSearchTerm(window.location, term, { floor });
     window.history.replaceState(null, '', next);
   }
 
@@ -267,24 +274,57 @@ import {
           ${markerLabel}
         </div>
       `,
-      iconSize: [16, 16],
-      iconAnchor: [8, 8]
+      iconSize: [32, 32],
+      iconAnchor: [16, 16]
     });
   }
 
   function showCoordinateTargetMarker(x, y, label = '') {
-    const latlng = toLL(x, y);
+    pin = { x, y, label };
+    const latlng = toLL(x + 0.5, y + 0.5);
     if (!coordinateUrlMarker) {
       coordinateUrlMarker = L.marker(latlng, {
         pane: 'deep-link',
-        interactive: false,
-        keyboard: false,
+        title: 'Pin actions',
+        bubblingMouseEvents: false,
         icon: coordinateLinkIcon(label)
       }).addTo(deepLinkFG);
+      coordinateUrlMarker.on('click', () => {
+        const rect = coordinateUrlMarker.getElement().getBoundingClientRect();
+        locationMenu.open(pin, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      });
     } else {
       coordinateUrlMarker.setLatLng(latlng);
       coordinateUrlMarker.setIcon(coordinateLinkIcon(label));
     }
+    syncPinFloor();
+  }
+
+  function syncPinFloor() {
+    if (pin) setLayerVisible(deepLinkFG, floorForX(pin.x) === currentFloor);
+  }
+
+  function clearPin() {
+    deepLinkFG.clearLayers();
+    coordinateUrlMarker = null;
+    pin = null;
+    rerunCollision();
+  }
+
+  function setPin(point) {
+    const wasSearch = pin && searchInput.value === pin.x + ', ' + pin.y;
+    if (point) showCoordinateTargetMarker(point.x, point.y);
+    else clearPin();
+    if (wasSearch) {
+      searchInput.value = point ? point.x + ', ' + point.y : '';
+      hideSearchSuggestions();
+    }
+    window.history.replaceState(null, '', urlWithPin(window.location, point));
+    locationMenu.notify(point ? 'Pin placed' : 'Pin removed');
+  }
+
+  function describeTile(point) {
+    return [floorConfig(floorForX(point.x)).label, localeAtTile(localeGrid, point)].filter(Boolean).join(' · ');
   }
 
   function focusCoordinateTarget(target, opts = {}) {
@@ -311,6 +351,12 @@ import {
     setPanelCollapsed(!isCollapsed);
   });
   setPanelCollapsed(false);
+
+  function revealDestination() {
+    if (!window.matchMedia?.('(max-width: 768px)').matches) return;
+    searchInput?.blur();
+    setPanelCollapsed(true);
+  }
 
   let IMG_W = 0, IMG_H = 0;
   let floorMinZoom = null;
@@ -433,6 +479,7 @@ import {
     floorViews.set(currentFloor, { center: L.latLng(center.lat, center.lng), zoom: map.getZoom() });
     const savedView = floorViews.get(targetFloor);
     currentFloor = targetFloor;
+    syncPinFloor();
     syncFloorButtons();
     map.setMaxBounds(null);
 
@@ -541,8 +588,6 @@ import {
   let monsterFilterMax = null;
   let monsterFilterExclusive = false;
   let currentSearchRegex = null;
-  let currentSearchType = null;
-  let currentSearchEntry = null;
   let searchItems = [];           // [{ name, normalized, level, type, x?, y? }]
 
   function namesForChunk(cx, cy) {
@@ -564,9 +609,10 @@ import {
     return Number.isFinite(lvl) ? lvl : null;
   }
 
-  function buildSearchIndex() {
+  function buildSearchIndex(monsterNames) {
     searchItems = buildSearchItems({
       encountersIndex,
+      monsterNames,
       locales: Array.isArray(window.__localeSearchCache) ? window.__localeSearchCache : [],
       pois: Array.isArray(window.__poiDataCache) ? window.__poiDataCache : [],
       monsterLevelForName: monsterLevel
@@ -1459,8 +1505,19 @@ import {
       btn.type = 'button';
       btn.className = 'search-suggestion';
       btn.dataset.name = entry.name;
+      if (entry.type === 'coordinate') {
+        btn.classList.add('coordinate-result');
+        btn.innerHTML = '<span class="name"></span><span class="meta"></span>';
+        btn.firstChild.textContent = entry.name;
+        btn.lastChild.textContent = describeTile(entry);
+        btn.addEventListener('click', () => commitCoordinate(entry));
+        frag.appendChild(btn);
+        return;
+      }
       const isMonster = entry.type === 'monster';
-      const lvl = isMonster && Number.isFinite(entry.level) ? `<span class="meta">Lv ${entry.level}</span>` : '';
+      const lvl = entry.unmapped
+        ? `<span class="meta unmapped">${encountersIndex ? 'Unmapped' : 'Unavailable'}</span>`
+        : isMonster && Number.isFinite(entry.level) ? `<span class="meta">Lv ${entry.level}</span>` : '';
       const floorMeta = !isMonster && Number.isFinite(entry.x) ? ` · ${floorLabelForX(entry.x)}` : '';
       const entryTypeLabel = entry.type === 'poi' ? 'POI' : (entry.categoryLabel || 'Locale');
       const tag = !isMonster ? `<span class="meta">${escHtml(entryTypeLabel)}${floorMeta}</span>` : '';
@@ -1473,30 +1530,41 @@ import {
     setSearchExpanded(true);
   }
 
+  function commitCoordinate(point) {
+    hideSearchSuggestions();
+    searchInput.value = point.x + ', ' + point.y;
+    searchStatus.textContent = '';
+    runSearch('');
+    const url = new URL(urlWithSearchTerm(window.location, ''), window.location.href);
+    window.history.replaceState(null, '', urlWithPin(url, point));
+    focusCoordinateTarget(point, { zoomBoost: 4 });
+    setCoordDisplay(point.x, point.y);
+    revealDestination();
+  }
+
   function handleSearchInput() {
     if (!searchInput) return;
     const val = searchInput.value || '';
     if (!val.trim()) {
+      commitSearch('');
+      return;
+    }
+    if (searchStatus) searchStatus.textContent = '';
+    const point = parseCoordinateSearch(val, IMG_W, IMG_H);
+    if (point?.error) {
       hideSearchSuggestions();
-      if (currentSearchRegex) runSearch(false);
+      searchStatus.textContent = point.error;
+      return;
+    }
+    if (point) {
+      renderSearchSuggestions([{ ...point, type: 'coordinate', name: 'X ' + point.x + '   Y ' + point.y }]);
       return;
     }
     renderSearchSuggestions(findSearchSuggestions(val));
   }
 
-  function findSearchEntryByName(name) {
-    return findSearchEntryInList(searchItems, name);
-  }
-
-  function activeSearchTypeForRun(term, exact, preferredEntry = null) {
-    const entry = exact ? (preferredEntry || findSearchEntryByName(term)) : null;
-    currentSearchType = searchTypeForRun({
-      term,
-      exact,
-      currentSearchType,
-      entry
-    });
-    return currentSearchType;
+  function findSearchEntryByName(name, floor = currentFloor) {
+    return findSearchEntryInList(searchItems, name, floor);
   }
 
   function ensureLabelLayerOn(type) {
@@ -1544,16 +1612,27 @@ import {
   }
 
   function commitSearch(termOrEntry, opts = {}) {
-    const { focus = true, exact = true } = opts;
+    const { focus = true, exact = true, fromLink = false } = opts;
     if (!searchInput) return;
-    const entry = typeof termOrEntry === 'string' ? findSearchEntryByName(termOrEntry) : termOrEntry;
-    const clean = typeof termOrEntry === 'string' ? (termOrEntry || '').trim() : (entry?.name || '').trim();
+    const entry = typeof termOrEntry === 'string'
+      ? findSearchEntryByName(termOrEntry, fromLink ? initialSearchFloor : currentFloor)
+      : termOrEntry;
+    const clean = typeof termOrEntry === 'string' ? termOrEntry.trim() : (entry?.name || '').trim();
     searchInput.value = clean;
     hideSearchSuggestions();
-    currentSearchType = clean ? (entry?.type || null) : null;
-    currentSearchEntry = clean ? (entry || null) : null;
-    if (!clean) {
-      runSearch(false);
+    if (!fromLink) {
+      persistSearchToUrl(clean, entry?.floor);
+      if (clean && coordinateUrlMarker) clearPin();
+    }
+    let message = '';
+    if (entry?.unmapped) {
+      message = encountersIndex ? 'No known spawn locations recorded for this monster.' : 'Monster locations could not load. Try refreshing the map.';
+    } else if (clean && !entry) {
+      message = searchItems.length ? 'No names match that search.' : 'Map data is still loading.';
+    }
+    if (searchStatus) searchStatus.textContent = message;
+    if (!clean || message) {
+      runSearch('');
       return;
     }
     if (entry?.type === 'monster') {
@@ -1561,22 +1640,14 @@ import {
     } else {
       ensureLabelLayerOn(entry?.type);
     }
-    runSearch(exact, entry);
-    if (focus) focusOnEntry(entry);
+    runSearch(clean, exact, entry);
+    if (focus && focusOnEntry(entry)) revealDestination();
   }
 
-  function runSearch(exact = false, preferredEntry = null) {
-    const q = (searchInput?.value || '').trim();
-    persistSearchToUrl(q);
-    const exactEntry = exact
-      ? (preferredEntry || (currentSearchEntry?.name === q ? currentSearchEntry : null) || findSearchEntryByName(q))
-      : null;
+  function runSearch(q, exact = false, entry = null) {
+    const exactEntry = exact ? entry : null;
     currentSearchRegex = createSearchRegex(exactEntry?.name || q, exact);
-    if (!currentSearchRegex) {
-      currentSearchType = null;
-      currentSearchEntry = null;
-    }
-    const activeSearchType = activeSearchTypeForRun(q, exact, exactEntry);
+    const activeSearchType = searchTypeForRun({ term: q, exact, entry });
     showLocaleSearchHighlight(exactEntry);
 
     const markerGroups = [portalsLblFG, poisFG, localeLabelsFG];
@@ -1612,7 +1683,7 @@ import {
   setSearchExpanded(false);
   searchInput?.addEventListener('input', handleSearchInput);
   searchInput?.addEventListener('focus', () => {
-    if ((searchInput.value || '').trim()) handleSearchInput();
+    if ((searchInput.value || '').trim() && !searchStatus?.textContent) handleSearchInput();
   });
   searchInput?.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
@@ -1621,7 +1692,10 @@ import {
       if (first) first.click();
       else {
         const candidate = (searchInput.value || '').trim();
-        if (candidate) commitSearch(findSearchEntryByName(candidate) || candidate, { focus: true, exact: true });
+        const point = parseCoordinateSearch(candidate, IMG_W, IMG_H);
+        if (point?.error) handleSearchInput();
+        else if (point) commitCoordinate(point);
+        else if (candidate) commitSearch(findSearchEntryByName(candidate) || candidate, { focus: true, exact: true });
         else hideSearchSuggestions();
       }
       e.stopPropagation();
@@ -1638,12 +1712,10 @@ import {
   });
 
   const initialSearchTerm = readSearchFromUrl();
-  const startedWithSearch = !!(initialSearchTerm && initialSearchTerm.trim());
+  const initialSearchFloor = new URLSearchParams(window.location.search).get('floor');
   const initialCoordinateTarget = readCoordinateTargetFromUrl();
-  const startedWithCoordinateTarget = !!initialCoordinateTarget;
   if (initialSearchTerm && searchInput) {
     searchInput.value = initialSearchTerm;
-    runSearch(true); // immediate for deep links (exact match)
   }
   function ensureMonstersLayerOn(requestRefresh = false) {
     const wasOff = !isOn(pillMonsters);
@@ -1771,6 +1843,7 @@ import {
       renderZones(normalizeZoneList(zonesJson));
 
       // Locales pair client-derived regions with canonical names and are enabled by default.
+      localeGrid = localeJson;
       renderLocaleLabels(normalizeLocaleData(localeJson));
 
       // Warfront labels pair with the generated raster overlay and stay OFF until toggled.
@@ -1787,7 +1860,7 @@ import {
       monsterLevels = normalizeMonsterLevels(monsterLvlJson);
       chunkLabelLayouts.clear();
       updateMonsterLevelSelectOptions();
-      buildSearchIndex();
+      buildSearchIndex(monsterLevels ? Object.keys(monsterLvlJson) : []);
       if (searchInput && searchInput.value.trim() && document.activeElement === searchInput) {
         handleSearchInput();
       }
@@ -1811,34 +1884,17 @@ import {
       setLayerVisible(portalsLblFG, false);
       setLayerVisible(portalLinesFG, false);
       setLayerVisible(cavesFG, false);
-      const hasActiveSearch = !!(searchInput?.value && searchInput.value.trim());
-      let refreshedViaSearch = false;
-      if (startedWithSearch && hasActiveSearch) {
-        const entry = findSearchEntryByName(searchInput.value);
-        if (entry?.type === 'monster') {
-          ensureMonstersLayerOn(true);
-          refreshedViaSearch = true;
-        } else {
-          ensureLabelLayerOn(entry?.type);
-        }
-        currentSearchEntry = entry;
-        runSearch(true, entry); // apply the deep-linked search to freshly-added labels
-      }
-
-      const focusedCoordinateTarget = startedWithCoordinateTarget
+      // Resolve once the complete index is available. Explicit pin links retain
+      // camera priority when older URLs also contain a search term.
+      const linkedSearch = initialSearchTerm && searchInput?.value === initialSearchTerm;
+      if (linkedSearch) commitSearch(initialSearchTerm, { fromLink: true, focus: !initialCoordinateTarget });
+      const focusedCoordinateTarget = !pin && initialCoordinateTarget
         ? focusCoordinateTarget(initialCoordinateTarget, { duration: 0.8, zoomBoost: 4 })
         : null;
       if (focusedCoordinateTarget) {
         setCoordDisplay(focusedCoordinateTarget.x, focusedCoordinateTarget.y);
-      } else if (startedWithSearch && hasActiveSearch) {
-        const entry = findSearchEntryByName(searchInput.value);
-        const focused = entry ? focusOnEntry(entry) : focusOnSearchMatches();
-        if (!focused) {
-          const candidates = initialViewTargets();
-          const randomSpot = randomArrayItem(candidates);
-          if (randomSpot) map.setView(toLL(randomSpot.x, randomSpot.y), map.getZoom(), { animate: false });
-        }
-      } else {
+        revealDestination();
+      } else if (!linkedSearch && !pin) {
         const candidates = initialViewTargets();
         const randomSpot = randomArrayItem(candidates);
         if (randomSpot) {
@@ -1846,31 +1902,41 @@ import {
         }
       }
 
-      if (!refreshedViaSearch) refreshChunkLayer(); // no-op until Monsters ON
+      if (!linkedSearch) refreshChunkLayer();
       rerunCollision();
     });
 
-    // live coords
-    function setCoordDisplay(x, y) {
-      const node = $('#coordStats'); if (!node) return;
-      node.innerHTML = `
-        <span class="pill"><span class="lbl">X</span><span class="val">${x}</span></span>
-        <span class="pill"><span class="lbl">Y</span><span class="val">${y}</span></span>`;
-    }
-    map.on('mousemove', e => { const [x, y] = toGameXY(e.latlng); setCoordDisplay(x, y); });
+    map.on('mousemove', e => {
+      const point = mapTools.pointOnFloor(e.latlng);
+      if (point) setCoordDisplay(point.x, point.y);
+    });
   };
+
+  function setCoordDisplay(x, y) {
+    const node = $('#coordStats'); if (!node) return;
+    node.innerHTML = `
+      <span class="pill"><span class="lbl">X</span><span class="val">${x}</span></span>
+      <span class="pill"><span class="lbl">Y</span><span class="val">${y}</span></span>`;
+  }
 
   // -------- Map tools --------
   mapTools = createMapTools({
     L, map, routes, eliteFG, respawnFG, floors: FLOORS, chunkSize: CHUNK_SIZE,
     getFloor: () => currentFloor, getImageHeight: () => IMG_H,
-    toGameXY, toLL: (x, y) => toLL(x, y),
+    toLL: (x, y) => toLL(x, y), notify: message => locationMenu.notify(message),
     getCrimSpawns: () => crimSpawnPoints, getCrimColor, switchFloor, panel,
     collapsePanel: () => setPanelCollapsed(true)
   });
+  const locationMenu = createMapMenu({
+    map, tools: mapTools, getPin: () => pin, setPin, describe: describeTile,
+    onOpen(point) {
+      hideSearchSuggestions();
+      setCoordDisplay(point.x, point.y);
+    }
+  });
   window.addEventListener('keydown', e => {
     if (e.key === '/' && document.activeElement !== searchInput) {
-      e.preventDefault(); searchInput.focus(); searchInput.select();
+      e.preventDefault(); setPanelCollapsed(false); searchInput.focus(); searchInput.select();
     }
   });
   // -------- Collision hider (map labels) --------
@@ -1885,6 +1951,8 @@ import {
 
   function rerunCollision() {
     const size = map.getSize();
+    const pinPixel = pin && map.hasLayer(deepLinkFG)
+      ? map.latLngToContainerPoint(coordinateUrlMarker.getLatLng()) : null;
     const CELL = 28, cols = Math.ceil(size.x / CELL) + 2, rows = Math.ceil(size.y / CELL) + 2;
     const grid = Array.from({ length: cols * rows }, () => []);
     const idx  = (cx, cy) => cy * cols + cx;
@@ -1914,6 +1982,12 @@ import {
         const w = inner?.offsetWidth || (span.textContent.length * 7 + 6);
         const h = inner?.offsetHeight || (span.classList.contains('locale') ? 20 : 14);
         const r = { x: pt.x - w / 2, y: pt.y - h / 2, w, h, score: markerPriority(span) };
+        // Keep the marker anchored to its tile when the locale name sits directly on it.
+        const overlapsPin = pinPixel && Math.abs(pt.x - pinPixel.x) < w / 2 + 11
+          && Math.abs(pt.y - pinPixel.y) < h / 2 + 11;
+        const shiftY = overlapsPin ? pinPixel.y - pt.y + (pinPixel.y < h + 14 ? 1 : -1) * (h / 2 + 14) : 0;
+        if (inner && (shiftY || inner.style.top)) inner.style.top = shiftY ? shiftY + 'px' : '';
+        r.y += shiftY;
 
         if (r.x > size.x || r.y > size.y || r.x + r.w < 0 || r.y + r.h < 0) {
           el.style.visibility = 'hidden';

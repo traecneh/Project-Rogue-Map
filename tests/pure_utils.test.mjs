@@ -38,6 +38,8 @@ import {
   floorLocalX,
   floorViewportBounds,
   gameXYFromLatLng,
+  parseCoordinateSearch,
+  localeAtTile,
   globalFloorX,
   mapLat
 } from '../js/coordinates.js';
@@ -95,6 +97,7 @@ import {
   readQueryParam,
   searchTermFromUrlSearch,
   urlWithSearchTerm,
+  urlWithPin,
   normalizeCoordinateTarget as normalizeUrlCoordinateTarget
 } from '../js/url-state.js';
 import {
@@ -448,6 +451,32 @@ test('url helpers read and persist search query state without dropping unrelated
     }, ''),
     '/Project-Rogue-Map/?foo=1#map'
   );
+});
+
+test('coordinate search recognizes pairs without interfering with names or clamping typos', () => {
+  const parse = text => parseCoordinateSearch(text, 8192, 4096);
+  for (const term of ['1355,3539', '1355 3539', 'X: 1355 Y: 3539', 'x1355, y3539']) {
+    assert.deepEqual(parse(term), { x: 1355, y: 3539 });
+  }
+  assert.deepEqual(parse('0,0'), { x: 0, y: 0 });
+  assert.deepEqual(parse('8191,4095'), { x: 8191, y: 4095 });
+  for (const term of ['-1,0', '0,-1', '8192,100', '1,4096', '1.5,2', '120,', '1 2 3']) {
+    assert.ok(parse(term).error, term);
+  }
+  for (const term of ['Grell', 'Xan', 'Isle Of Dread', 'Level 10']) assert.equal(parse(term), null);
+});
+
+test('locale lookup honors gaps, adjacent chunks and non-primary locations', () => {
+  const grid = { chunk_size: 16, chunk_rows: ['0:1:2 2:4:2 4:5:1'], locales: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] };
+  const lookup = x => localeAtTile(grid, { x, y: 15 });
+  assert.deepEqual([15, 16, 32, 63, 64, 80].map(lookup), ['B', '', 'B', 'B', 'A', '']);
+  assert.equal(localeAtTile(null, { x: 0, y: 0 }), '');
+});
+
+test('pin URLs preserve page paths, hashes and unrelated filters and discard stale labels', () => {
+  const location = { pathname: '/Project-Rogue-Map/', search: '?search=Grell&x=100&y=200&label=Old', hash: '#map' };
+  assert.equal(urlWithPin(location, { x: 0, y: 1 }), '/Project-Rogue-Map/?search=Grell&x=0&y=1#map');
+  assert.equal(urlWithPin(location, null), '/Project-Rogue-Map/?search=Grell#map');
 });
 
 test('url helpers parse and normalize coordinate deep links', () => {

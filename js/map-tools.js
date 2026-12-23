@@ -2,7 +2,7 @@ import { elitePreviewBounds, formatTravelTime, measureTileDistance, nearestCrimS
 import { createSmartMeasureClient } from './smart-measure-client.js';
 
 export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chunkSize,
-  getFloor, getImageHeight, toGameXY, toLL, getCrimSpawns, getCrimColor, switchFloor, panel, collapsePanel }) {
+  getFloor, getImageHeight, toLL, notify, getCrimSpawns, getCrimColor, switchFloor, panel, collapsePanel }) {
   const $ = selector => document.querySelector(selector);
   const measureButton = $('#btnMeasure'), undoButton = $('#btnMeasureUndo'), measureClear = $('#btnClear');
   const smartCheckbox = $('#measureSmart');
@@ -19,6 +19,9 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
 
   const measurement = () => measurements.get(getFloor());
   const points = () => measurement()?.points || [];
+  const routeTiles = () => measurement()?.smart
+    ? measurement().segments.reduce((sum, segment) => sum + segment.steps, 0)
+    : measureTileDistance(points());
   const floorPositions = () => elitePositions.filter(position => position.floor === getFloor());
   const latLng = point => toLL(point.x, point.y);
   const setText = (element, text) => { if (element) element.textContent = text; };
@@ -38,8 +41,7 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
     if (measureClear) measureClear.disabled = !points().length && mode !== 'measure';
     if (eliteClear) eliteClear.disabled = !elitePositions.length && mode !== 'elite';
     if (respawnClear) respawnClear.disabled = !respawn && mode !== 'respawn';
-    const saved = measurement();
-    const tiles = saved?.smart ? saved.segments.reduce((sum, segment) => sum + segment.steps, 0) : measureTileDistance(points());
+    const tiles = routeTiles();
     if (smartCheckbox) smartCheckbox.checked = smartEnabled;
     setText($('#measureStats'), `${tiles} tiles · Estimated travel time: ${formatTravelTime(tiles / 5)}`);
     setText(measureHint, measureBusy ? 'Calculating route…' : measureMessage || (mode === 'measure' ? 'Click to add points. Finish or Esc to stop.' : 'Draw a route by clicking points. M to start.'));
@@ -121,6 +123,7 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
         unavailable: 'Smart Measure could not load. Try again or turn it off.'
       };
       measureMessage = messages[result.status] || '';
+      if (measureMessage) notify(measureMessage);
       smartEnabled = measurement()?.smart ?? smartEnabled;
     }
     renderMeasure();
@@ -141,14 +144,24 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
   function pointOnFloor(ll, floor = getFloor(), clampPosition = false) {
     const config = floors[floor], height = getImageHeight();
     if (!height) return null;
-    if (!clampPosition && (ll.lng < config.minX || ll.lng >= config.maxX || ll.lat < 0 || ll.lat > height)) return null;
-    const [x, y] = toGameXY(ll);
+    if (!clampPosition && (ll.lng < config.minX || ll.lng >= config.maxX || ll.lat <= 0 || ll.lat > height)) return null;
+    const x = Math.floor(ll.lng), y = Math.floor(height - ll.lat);
     return { x: Math.max(config.minX, Math.min(config.maxX - 1, x)), y: Math.max(0, Math.min(height - 1, y)) };
   }
 
   function eliteBounds(position) {
     const bounds = elitePreviewBounds({ ...position, ...floors[position.floor], height: getImageHeight(), chunkSize });
     return L.latLngBounds(toLL(bounds.left, bounds.top), toLL(bounds.right, bounds.bottom));
+  }
+
+  function removeElite(position) {
+    elitePositions.splice(elitePositions.indexOf(position), 1);
+    elitePositions.forEach((remaining, index) => {
+      remaining.id = index + 1;
+      remaining.color = colors[index % colors.length];
+    });
+    renderElite();
+    updateControls();
   }
 
   function renderPositionList() {
@@ -175,13 +188,7 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
       remove.setAttribute('aria-label', `Remove elite position ${position.id}`);
       remove.addEventListener('click', () => {
         setMode(null);
-        elitePositions.splice(elitePositions.indexOf(position), 1);
-        elitePositions.forEach((remaining, index) => {
-          remaining.id = index + 1;
-          remaining.color = colors[index % colors.length];
-        });
-        renderElite();
-        updateControls();
+        removeElite(position);
       });
       row.appendChild(focus);
       row.appendChild(remove);
@@ -204,6 +211,7 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
         icon: L.divIcon({ className: 'elite-position-pin', iconSize: [44, 44], iconAnchor: [22, 22],
           html: `<span style="--position-color:${position.color}">${position.id}</span>` })
       }).addTo(eliteFG);
+      marker.getElement().dataset.eliteId = position.id;
       marker.on('dragstart', () => setMode(null));
       marker.on('drag', () => {
         Object.assign(position, pointOnFloor(marker.getLatLng(), position.floor, true));
@@ -262,14 +270,15 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
   }
 
   measureButton?.addEventListener('click', () => mode === 'measure' ? setMode(null) : startMeasure());
-  undoButton?.addEventListener('click', () => {
+  undoButton?.addEventListener('click', undoMeasure);
+  function undoMeasure() {
     const wasBusy = measureBusy;
     cancelMeasureWork();
     smartEnabled = measurement()?.smart ?? smartEnabled;
     // The point being calculated has not been committed yet; Undo cancels it.
     if (!wasBusy) { points().pop(); measurement()?.segments.pop(); }
     renderMeasure();
-  });
+  }
   measureClear?.addEventListener('click', () => {
     cancelMeasureWork();
     if (mode === 'measure') setMode(null);
@@ -291,46 +300,62 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
     updateControls();
   });
 
+  function addWaypoint(point) {
+    if (measureBusy) return;
+    const starting = mode !== 'measure';
+    const route = starting ? [] : points();
+    const last = route[route.length - 1];
+    if (last?.x === point.x && last?.y === point.y) return;
+    const commit = segments => {
+      // Validate a new starting tile before replacing a completed route.
+      const previous = starting ? [] : measurement().segments;
+      measurements.set(getFloor(), { points: [...route, point], segments: [...previous, ...segments], smart: smartEnabled });
+      if (starting) setMode('measure');
+      if (panel.classList.contains('collapsed') || !$('.panel-tools').open) {
+        notify(last ? routeTiles() + ' tiles' : 'Measuring. Select the next waypoint.');
+      }
+    };
+    if (smartEnabled) calculateMeasure(last ? [last, point] : [point], commit);
+    else {
+      measureMessage = '';
+      commit([]);
+      renderMeasure();
+    }
+  }
+
+  function addElite(point) {
+    const floor = getFloor();
+    // A repeated click at the same spot should not stack identical previews.
+    if (floorPositions().some(item => item.x === point.x && item.y === point.y)) return;
+    const id = elitePositions.length + 1;
+    elitePositions.push({ ...point, floor, id, color: colors[(id - 1) % colors.length] });
+    renderElite();
+    updateControls();
+  }
+
+  function findRespawn(point) {
+    const start = { x: point.x - floors[getFloor()].offset, y: point.y };
+    const end = nearestCrimSpawn(getCrimSpawns(), start.x, start.y);
+    setMode(null);
+    if (!end) {
+      setText(respawnHint, 'Respawn locations are unavailable. Try reloading the map.');
+      notify(respawnHint.textContent);
+      return;
+    }
+    if (getFloor() !== 'overworld') switchFloor('overworld', { ...start, zoom: map.getZoom() });
+    respawn = { start, end };
+    renderRespawn();
+    fitRespawn(latLng(start), latLng(end));
+    updateControls();
+  }
+
   map.on('click', event => {
     if (!mode || event.originalEvent?.detail > 1) return;
     const point = pointOnFloor(event.latlng);
     if (!point) return;
-    if (mode === 'measure') {
-      if (measureBusy) return;
-      const route = points(), last = route[route.length - 1];
-      if (last?.x === point.x && last?.y === point.y) return;
-      if (smartEnabled) {
-        calculateMeasure(last ? [last, point] : [point], segments => {
-          measurements.set(getFloor(), { points: [...route, point], segments: [...(measurement()?.segments || []), ...segments], smart: true });
-        });
-      } else {
-        measureMessage = '';
-        route.push(point);
-        measurements.set(getFloor(), { points: route, segments: [], smart: false });
-        renderMeasure();
-      }
-    } else if (mode === 'elite') {
-      const floor = getFloor();
-      // A repeated click at the same spot should not stack identical previews.
-      if (floorPositions().some(item => item.x === point.x && item.y === point.y)) return;
-      const id = elitePositions.length + 1;
-      elitePositions.push({ ...point, floor, id, color: colors[(id - 1) % colors.length] });
-      renderElite();
-      updateControls();
-    } else {
-      const start = { x: point.x - floors[getFloor()].offset, y: point.y };
-      const end = nearestCrimSpawn(getCrimSpawns(), start.x, start.y);
-      setMode(null);
-      if (!end) {
-        setText(respawnHint, 'Respawn locations are unavailable. Try reloading the map.');
-        return;
-      }
-      if (getFloor() !== 'overworld') switchFloor('overworld', { ...start, zoom: map.getZoom() });
-      respawn = { start, end };
-      renderRespawn();
-      fitRespawn(latLng(start), latLng(end));
-      updateControls();
-    }
+    if (mode === 'measure') addWaypoint(point);
+    else if (mode === 'elite') addElite(point);
+    else findRespawn(point);
   });
   map.on('mousemove', event => {
     if (mode !== 'elite') return;
@@ -355,6 +380,13 @@ export function createMapTools({ L, map, routes, eliteFG, respawnFG, floors, chu
 
   updateControls();
   return {
+    pointOnFloor, addWaypoint, undoMeasure, addElite, removeElite, findRespawn,
+    finishMeasure: () => setMode(null),
+    get measuring() { return mode === 'measure'; },
+    get busy() { return measureBusy; },
+    get canUndo() { return measureBusy || points().length > 0; },
+    eliteById: id => floorPositions().find(item => item.id === id),
+    eliteAt: point => floorPositions().find(item => item.x === point.x && item.y === point.y),
     onFloorChange() {
       setMode(null);
       smartEnabled = measurement()?.smart ?? smartEnabled;

@@ -7,7 +7,7 @@ The map image and client-derived region layers are generated from local Project 
 ## Important Paths
 
 - Local client install: `C:\Users\traec\Desktop\Project Rogue\Client`
-- Current extracted VPACK data: `.analysis\rogue_data_vpack_2026-09-02`
+- Current extracted VPACK data: `.analysis\rogue_data_vpack_2026-12-23`
 - Live map image served by the app: `img\Map_Combined.png`
 - Lightweight external-preview image: `img\Map_Combined-preview.webp`
 - Client-derived locale overlay: `img\Locales.png`
@@ -64,6 +64,12 @@ Do not rotate, flip, or transpose the Underground unless a future client update 
 The app maps game Y coordinates into Leaflet image latitude with `IMG_H - y`. That applies to both floors in `js/app.js`; do not special-case Underground marker Y in the app.
 
 Coordinate deep links use `?x=<game-x>&y=<game-y>`. An optional `label` parameter displays a short name beside the focused marker, for example `?x=3415&y=3722&label=Town+Guide`.
+
+Press `/` to focus search. Enter `1355, 3539`, `1355 3539` or `X: 1355 Y: 3539` to jump to a tile. X determines the floor (0–4095 Overworld, 4096–8191 Underground). Y ranges from 0 to 4095. Searching and pinning allow blocked tiles. Smart Measure still checks walkability.
+
+Right-click or hold a tile for half a second to copy coordinates or a link, place or move a single pin, measure a route, add an elite position or find a Crim respawn. Click the pin to remove it. During measurement the menu also offers waypoint, undo and finish actions. The first Escape closes the menu without ending the measurement. Locale names come from the overlay's chunk grid, even when its layer is hidden.
+
+Locale searches preserve the chosen floor in shared links, for example `?search=Isle+Of+Dread&floor=underground`. Older name-only links still work. On mobile, successful searches and coordinate links collapse the controls to reveal the destination. Monsters listed in the level catalog without encounter data are marked as unmapped.
 
 The overlay checker has two modes because it works directly against PNG pixels:
 

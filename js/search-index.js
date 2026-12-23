@@ -2,6 +2,7 @@ import { normalizeName } from './search-utils.js';
 
 export function buildSearchIndex({
   encountersIndex,
+  monsterNames = [],
   locales,
   pois,
   monsterLevelForName = () => null
@@ -31,6 +32,14 @@ export function buildSearchIndex({
       monsterSeen.add(normalized);
       add({ name: raw, type: 'monster', level: monsterLevelForName(raw) });
     }
+  }
+
+  // The level catalog includes monsters with no recorded encounter chunks.
+  for (const name of monsterNames) {
+    const normalized = normalizeName(name);
+    if (!normalized || monsterSeen.has(normalized)) continue;
+    monsterSeen.add(normalized);
+    add({ name, type: 'monster', level: monsterLevelForName(name), unmapped: true });
   }
 
   const localeNames = new Set();

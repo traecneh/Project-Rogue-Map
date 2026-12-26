@@ -43,7 +43,25 @@
 #panel #btnCollapse:hover { background: #283642; }
 #panel .panel-top .group { margin: 0 0 12px; padding: 0; border: 0; }
 #panel .panel-top .group:last-child { margin: 0; }
-#panel .panel-top .group:last-child .group-title { display: none; }
+#panel #panelFloor { margin-bottom: 6px; }
+#panel #panelFloor .group-title { display: none; }
+#gameOptions:not([hidden]) { display: flex; gap: 6px; margin-top: 6px; }
+#panel #btnNative {
+  flex: none;
+  width: 52px;
+  border: 1px solid #456c61;
+  border-radius: 6px;
+  background: #1c3030;
+  color: #a7efda;
+  font-weight: 600;
+  cursor: pointer;
+}
+#panel #btnNative:hover { background: #284744; }
+#gameStatus:not(:empty) { font-size: 12px; margin-top: 6px; color: var(--muted); }
+.game-terrain canvas { image-rendering: pixelated; }
+/* A single pixel of the overview pattern covers an entire game cell here. */
+#map.game-detail .leaflet-locales-pane { opacity: .22; }
+#map.game-detail :is(.leaflet-warfronts-pane, .leaflet-safe-zones-pane) { opacity: .5; }
 #panel .group-title, #panel .search-label { font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
 #panel :is(#search, .select-control) {
   min-height: 38px;
@@ -193,11 +211,11 @@
 }
 #panel .pill-toggle:hover { background: #202d38; color: var(--fg); box-shadow: none; }
 #panel .pill-toggle:active { transform: none; }
-#panel :is(.pill-toggle.on, .smart-measure-option:has(input:checked)) { background: #7bdbc014; color: #e8f7f2; box-shadow: inset 2px 0 var(--accent); }
+#panel :is(.pill-toggle.on, .check-option:has(input:checked)) { background: #7bdbc014; color: #e8f7f2; box-shadow: inset 2px 0 var(--accent); }
 #panel .pill-toggle .dot { flex: none; width: 7px; height: 7px; border-radius: 2px; }
 #panel .layer-state { display: grid; place-items: center; margin-left: auto; width: 16px; height: 16px; flex: none; border: 1px solid #596774; border-radius: 4px; }
-#panel :is(.pill-toggle.on, .smart-measure-option:has(input:checked)) .layer-state { color: #102820; background: var(--accent); border-color: var(--accent); }
-#panel :is(.pill-toggle.on, .smart-measure-option:has(input:checked)) .layer-state::before { content: "✓"; font-size: 12px; font-weight: 800; line-height: 1; }
+#panel :is(.pill-toggle.on, .check-option:has(input:checked)) .layer-state { color: #102820; background: var(--accent); border-color: var(--accent); }
+#panel :is(.pill-toggle.on, .check-option:has(input:checked)) .layer-state::before { content: "✓"; font-size: 12px; font-weight: 800; line-height: 1; }
 
 #panel .monster-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 6px 6px 2px; }
 #panel .monster-filter-exclusive, #panel .monster-filter-hint { grid-column: 1 / -1; }
@@ -213,10 +231,11 @@
 #panel .btn-action.active { background: #243b3a; border-color: #7bdbc0; color: #a7efda; box-shadow: none; }
 #panel #measureStats { font-size: 11px; font-weight: 400; color: var(--muted); }
 #panel .tool-hint { margin: 8px 0 0; color: #c8d7df; font-size: 12px; }
-#panel .smart-measure-option { position: relative; align-items: center; margin: 0 0 6px; cursor: pointer; }
-#panel .smart-measure-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-#panel .smart-measure-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 768px) { #panel .smart-measure-option { min-height: 44px; } }
+#panel .panel-tool .check-option { margin-bottom: 6px; }
+#panel .check-option { position: relative; align-items: center; margin: 0; cursor: pointer; }
+#panel .check-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#panel .check-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 768px) { #panel .check-option { min-height: 44px; } }
 #panel .tool-note { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
 #panel .tool-note a { color: #a7efda; }
 #panel .tool-explainer { margin-top: 5px; font-size: 11px; color: var(--muted); }
@@ -260,7 +279,7 @@
   #panel.collapsed { width: 62px; }
   #panel .panel-top { padding-top: 10px; }
 }
-@media (max-height: 500px) {
+@media (max-height: 640px) {
   #panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   #panel .panel-sections { flex: none; overflow: visible; }
 }

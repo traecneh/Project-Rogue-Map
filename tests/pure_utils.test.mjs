@@ -1,8 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { decodeWorld, paintTile } from '../js/game-view.js';
 import { createChunkLabelLayoutCache } from '../js/chunk-label-layout-cache.js';
 import { monsterViewportBuffer, monsterViewportNeedsRefresh } from '../js/monster-viewport-state.js';
 import { elitePreviewBounds, formatTravelTime, measureTileDistance, nearestCrimSpawn } from '../js/map-tool-utils.js';
+
+test('Game View aligns both floors and toggles archived objects without changing terrain', () => {
+  const bytes = gunzipSync(readFileSync(new URL('../data/game-view.bin', import.meta.url)));
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+  const world = decodeWorld(buffer);
+  assert.throws(() => decodeWorld(buffer.slice(0, -1)), /Invalid/);
+  const render = (x, y, z, objects) => {
+    const out = new Uint32Array(256 * 256);
+    const size = 256 >> z;
+    paintTile(world, { x: Math.floor(x / size), y: Math.floor((y - 4096) / size), z }, objects, out);
+    return out;
+  };
+  for (const [x, y] of [[2888, 987], [5309, 1904]]) {
+    const terrain = render(x, y, 4, false);
+    const furnished = render(x, y, 4, true);
+    assert.ok(furnished.some((value, i) => value !== terrain[i]));
+    assert.deepEqual(render(x, y, 4, false), terrain);
+  }
+  for (let z = 1; z <= 4; z++) {
+    for (const [x, y] of [[0, 0], [4095, 4095], [4096, 0], [8191, 4095]]) {
+      assert.ok(render(x, y, z, true).every(pixel => (pixel >>> 24) === 255));
+    }
+  }
+});
 
 test('manual measurement counts diagonal tile steps along each waypoint', () => {
   assert.equal(measureTileDistance([]), 0);

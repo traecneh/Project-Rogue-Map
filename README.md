@@ -59,6 +59,22 @@ These are the rules that made the current Overworld and Underground line up corr
 
 Do not rotate, flip, or transpose the Underground unless a future client update breaks these checks and the rendered candidate proves a different source layout.
 
+## Game View
+
+Classic is the default. Select Game View below the floor buttons to load `data/game-view.bin` once per page. Wide overviews use Classic. Detail begins at two pixels per game cell. The 1:1 button centers the current view at 16 pixels per cell, with one further zoom step for inspection. The Locales, Warfronts and Safe Zones patterns are lighter at close zoom. Turn those layers off to inspect unmodified sprites.
+
+Archived objects are static first frames from the March 2026 placement archive. Some placements may be missing or outdated. Their visibility does not affect Smart Measure or other gameplay data. The preview excludes ambiguous types, conflicting objects and void placements. It omits dynamic lighting, actors and animations.
+
+Rebuild from the matching terrain, graphics and Art Lab placement audit. From the repository root in PowerShell, run
+
+```powershell
+python tools\generate_game_view.py `
+  --graphics ..\project-rogue-codex\generated-output\game-audit-2026-12-23\graphics `
+  --placements "$HOME\Documents\ChatGPT\Project Rogue - Art\artifacts\pilots\object-location-audit\placements.json"
+```
+
+Use `--check` to compare without writing, and `--extracted-dir` for a newer export. Recheck the object audit when updating builds. The generator validates the Classic image against every cell and stops for review on new second layers, active frame overrides or changed placement terrain. Run `tests/game_view.browser.js` with Playwright CLI against the local map to test rendering and interaction.
+
 ## Coordinate Rules
 
 The app maps game Y coordinates into Leaflet image latitude with `IMG_H - y`. That applies to both floors in `js/app.js`; do not special-case Underground marker Y in the app.

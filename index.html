@@ -37,7 +37,7 @@
             <h1>Project Rogue Map</h1>
             <div class="client-release" title="Project Rogue client release used for the map terrain and region layers">Game build <strong>2026-12-21_210104</strong></div>
           </div>
-          <button id="btnCollapse" type="button" title="Collapse panel" aria-label="Collapse panel" aria-controls="panelSearch panelFloor panelSections panelFooter">⟨</button>
+          <button id="btnCollapse" type="button" title="Collapse panel" aria-label="Collapse panel" aria-controls="panelSearch panelFloor panelStyle panelSections panelFooter">⟨</button>
         </header>
         <section class="group" id="panelSearch">
           <label class="search-label" for="search">Search names or coordinates</label>
@@ -61,6 +61,19 @@
             <button id="btnFloorOverworld" class="seg-btn active" type="button" aria-pressed="true">Overworld</button>
             <button id="btnFloorUnderground" class="seg-btn" type="button" aria-pressed="false">Underground</button>
           </div>
+        </section>
+        <section class="group" id="panelStyle">
+          <div class="segmented-control" role="group" aria-label="Map style">
+            <button id="btnClassic" class="seg-btn active" type="button" aria-pressed="true">Classic</button>
+            <button id="btnGameView" class="seg-btn" type="button" aria-pressed="false" aria-controls="gameOptions" disabled>Game View</button>
+          </div>
+          <div id="gameOptions" hidden>
+            <label class="pill-toggle check-option" title="March 2026 archive. Some objects may have changed or be missing.">
+              <span>Archived objects</span><input id="gameObjects" type="checkbox" checked><span class="layer-state" aria-hidden="true"></span>
+            </label>
+            <button id="btnNative" type="button" title="Zoom to 16 pixels per tile" aria-label="1:1 native zoom">1:1</button>
+          </div>
+          <div id="gameStatus" role="status"></div>
         </section>
       </div>
 
@@ -150,7 +163,7 @@
           <div class="section-content">
             <section class="panel-tool">
               <h3 class="tool-title">Measure</h3>
-              <label class="pill-toggle smart-measure-option"><span>Smart Measure</span><input id="measureSmart" type="checkbox" checked><span class="layer-state" aria-hidden="true"></span></label>
+              <label class="pill-toggle check-option"><span>Smart Measure</span><input id="measureSmart" type="checkbox" checked><span class="layer-state" aria-hidden="true"></span></label>
               <div class="measure-row">
                 <button id="btnMeasure" class="btn-action" type="button" aria-pressed="false" aria-describedby="measureHint" title="Start a new route (M)">Measure</button>
                 <button id="btnMeasureUndo" class="btn-action" type="button" aria-label="Undo last measure point" disabled>Undo</button>

@@ -1,0 +1,116 @@
+// Start Playwright CLI on the local map, then run-code --filename tests/game_view.browser.js
+async page => {
+  const origin = await page.evaluate(() => location.origin);
+  const errors = [], downloads = [], passed = [];
+  const check = (ok, reason) => { if (!ok) throw new Error(reason); };
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('request', r => { if (r.url().endsWith('/game-view.bin')) downloads.push(r.url()); });
+  await page.addInitScript(() => { window.__PROJECT_ROGUE_TEST_HOOKS__ = {}; });
+  const load = async (path = '/') => {
+    await page.goto(origin + path);
+    await page.waitForFunction(() => window.__PROJECT_ROGUE_TEST_HOOKS__?.api && !document.querySelector('#monsterLevelMin').disabled);
+    await page.evaluate(() => { window.gameMap = window.__PROJECT_ROGUE_TEST_HOOKS__.api.groups.localeLabelsFG._map; });
+  };
+  const click = id => page.locator('#' + id).click({ timeout: 3000 });
+  const view = (x, y, z) => page.evaluate(([x,y,z]) => window.gameMap.setView([4096-y,x],z,{animate:false}) && true, [x,y,z]);
+  const tiles = page.locator('.game-terrain canvas.leaflet-tile-loaded');
+  const waitTiles = () => tiles.first().waitFor({timeout:4500});
+  const snap = name => page.screenshot({path:'output/playwright/leaf-' + name + '.png'});
+  const crop = name => page.screenshot({path:'output/playwright/leaf-' + name + '.png',clip:{x:488,y:218,width:464,height:464}});
+  const ready = () => page.waitForFunction(() => gameMap.getZoom() === 4);
+  await page.setViewportSize({width:1440,height:900});
+  await load();
+  check(!downloads.length && await page.locator('#btnClassic.active').count(), 'Classic should load alone');
+  await view(2888.5,987.5,0);
+  await click('btnGameView');
+  await page.waitForFunction(() => document.querySelector('#gameStatus').textContent.includes('Zoom in'));
+  check(!await tiles.count(), 'Wide view should keep the overview');
+  await click('btnNative'); await ready(); await waitTiles();
+  await snap('detail');
+  await click('pillLocales');
+  await crop('crestshore');
+  await click('gameObjects');
+  await crop('floor');
+  await click('btnClassic');
+  check(!await tiles.count(), 'Classic must remove game art');
+  await crop('color');
+  await click('btnGameView'); await waitTiles();
+  check(!await page.locator('#gameObjects').isChecked(), 'Objects preference lost');
+  await click('gameObjects');
+  await click('btnFloorUnderground');
+  await view(5309.5,1904.5,4); await waitTiles(); await crop('castle');
+  await view(7288.5,744.5,4); await waitTiles(); await crop('dread');
+  await click('btnFloorOverworld');
+  check(await page.evaluate(() => gameMap.getZoom() === 4 && gameMap.getCenter().lng === 2888.5), 'Overworld camera changed');
+  check(downloads.length === 1, 'Game View downloaded more than once');
+  passed.push('Lazy loading, wide overview, 1:1, objects, style switches and independent floors');
+
+  await view(1980.5,640.5,4);
+  await page.mouse.click(720,450,{button:'right'});
+  check((await page.locator('#mapMenuTitle').innerText()).includes('1980'), 'Menu coordinate wrong');
+  await page.getByRole('button',{name:'Measure From Here'}).click({timeout:2500});
+  await page.waitForFunction(()=>document.querySelectorAll('.vertex').length===1);
+  await view(2100.5,640.5,5);
+  await page.mouse.click(720,450);
+  await page.waitForFunction(()=>document.querySelectorAll('.vertex').length===2);
+  check((await page.locator('#measureStats').textContent()).includes('120 tiles'), 'Smart route changed');
+  await page.keyboard.press('Escape');
+  await click('btnClassic');
+  await click('btnGameView');
+  check(await page.locator('.vertex').count()===2,'Route lost after style change');
+  await view(1980.5,640.5,0);
+  check(!await tiles.count(),'Zooming out left game tiles visible');
+  passed.push('Right-click tile alignment, Smart Measure, 2x zoom and overview return');
+
+  await click('btnFloorUnderground');
+  await view(5320,680,3);
+  for (const id of ['pillWarfronts','pillSafeZones','pillCaves','pillMonsters']) await click(id);
+  await waitTiles();
+  const monsters=page.locator('.chunk-label-inner');
+  check(await monsters.count()>0,'Monsters missing on Underground');
+  await snap('monsters');
+  const timings = await page.evaluate(async()=>{
+    const times=[];
+    for(let i=0;i<48;i++){
+      const t=performance.now();
+      gameMap.panBy([i<24?27:-27,0],{animate:false});
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      times.push(performance.now()-t);
+    }
+    return {medianMs:times.sort((a,b)=>a-b)[24],p95Ms:times[45],tiles:document.querySelectorAll('.game-terrain canvas').length};
+  });
+  check(timings.tiles<120 && await monsters.count()>0,'Pan did not maintain a bounded tile set');
+  await page.locator('#search').fill('2888, 987');await page.locator('#search').press('Enter');
+  await page.locator('.coord-link-marker').waitFor({timeout:3000});
+  check(await page.locator('#btnGameView.active').count() && await page.locator('#btnFloorOverworld.active').count(),'Coordinate selection reset style');
+  await page.locator('#search').fill('Grell');await page.locator('#search').press('Enter');
+  await page.waitForTimeout(1000);
+  check(await tiles.count()>0 && await page.locator('#btnGameView.active').count(),'Name search lost art');
+  passed.push('Monsters, pan, overlays and coordinate and name searches');
+
+  await page.setViewportSize({width:390,height:844});
+  await load('/?x=7288&y=744');
+  await page.locator('#panel.collapsed').waitFor({timeout:3000});
+  await click('btnCollapse');await click('btnGameView');await click('btnNative');await ready();await waitTiles();
+  check(await page.locator('#panel.collapsed').count(),'Mobile 1:1 should reveal map');
+  await snap('mobile');
+  await click('btnCollapse');
+  await snap('mobile-panel');
+  check(await page.locator('#panel').evaluate(el=>el.scrollWidth<=el.clientWidth),'Mobile overflow');
+  await page.locator('.panel-tools > summary').click({timeout:3000});
+  await click('btnMeasure');
+  passed.push('Mobile layout, native zoom and tool access');
+  await page.setViewportSize({width:1280,height:800});
+  await load();
+  await page.route('**/game-view.bin',route=>route.fulfill({status:503,body:''}),{times:1});
+  await click('btnGameView');
+  await page.waitForFunction(()=>document.querySelector('#gameStatus').textContent.includes('retry'));
+  check(await page.locator('#btnClassic.active').count(),'Missing fallback');
+  await page.route('**/game-view.bin',async route=>{await new Promise(resolve=>setTimeout(resolve,350));await route.continue()},{times:1});
+  await click('btnGameView');await click('btnClassic');await page.waitForTimeout(600);
+  check(!await tiles.count() && await page.locator('#btnClassic.active').count(),'Late download overrode selection');
+  await click('btnGameView');await click('btnNative');await waitTiles();
+  check(!errors.length,errors.join(', '));
+  passed.push('Failure fallback, retry and rapid switching');
+  return {passed,timings,errors};
+}

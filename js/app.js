@@ -29,6 +29,7 @@ import {
 } from './config.js';
 import { clamp, debounce, escHtml, readCssVar } from './dom-utils.js';
 import { createMapTools } from './map-tools.js';
+import { setupGameView } from './game-view.js';
 import { createMapMenu } from './map-menu.js';
 import { createChunkLabelLayoutCache } from './chunk-label-layout-cache.js';
 import { monsterViewportBuffer, monsterViewportNeedsRefresh } from './monster-viewport-state.js';
@@ -130,6 +131,9 @@ import {
     maxBoundsViscosity: 1
   });
 
+  map.createPane('classic').style.zIndex         = 250;
+  map.createPane('game-view').style.zIndex       = 300;
+  map.getPane('game-view').style.pointerEvents    = 'none';
   map.createPane('locales').style.zIndex         = 400;
   map.getPane('locales').style.pointerEvents     = 'none';
   map.createPane('warfronts').style.zIndex       = 405;
@@ -1780,7 +1784,7 @@ import {
     IMG_H = baseImg.naturalHeight;
 
     const bounds = [[0, 0], [IMG_H, IMG_W]];
-    const overlay = L.imageOverlay(IMG_PATH, bounds, { className: 'map-image', interactive: false }).addTo(map);
+    const overlay = L.imageOverlay(IMG_PATH, bounds, { pane: 'classic', className: 'map-image', interactive: false }).addTo(map);
     safeZonesOverlay = L.imageOverlay(SAFE_ZONE_IMG_PATH, bounds, {
       pane: 'safe-zones',
       className: 'safe-zone-image',
@@ -1803,10 +1807,12 @@ import {
     const initialFloorBounds = currentFloorBounds();
     floorMinZoom = map.getBoundsZoom(initialFloorBounds, true) - ZOOM_OUT_EXTRA;
     map.setMinZoom(floorMinZoom);
-    map.setMaxZoom(floorMinZoom + 6);
+    // 16 px per game cell at z4, with one extra step for close inspection.
+    map.setMaxZoom(Math.max(5, floorMinZoom + 6));
     refreshFloorViewport();
     map.fitBounds(initialFloorBounds, { animate: false });
     map.setZoom(floorMinZoom);
+    setupGameView({ L, map, revealDestination });
 
     if (isOn(pillSafeZones)) setLayerVisible(safeZonesOverlay, true);
     if (isOn(pillLocales)) setLayerVisible(localeOverlay, true);

@@ -24,7 +24,7 @@ from check_overlay_alignment import (
 )
 
 
-DEFAULT_EXTRACTED_DIR = Path(".analysis") / "rogue_data_vpack_2026-12-23"
+DEFAULT_EXTRACTED_DIR = Path(".analysis") / "rogue_data_vpack_2026-12-26"
 DEFAULT_CANDIDATE = DEFAULT_EXTRACTED_DIR / "Map_Combined_candidate.png"
 DEFAULT_REVIEW_SHEET = DEFAULT_EXTRACTED_DIR / "manual_overlay_candidate_review_sheet.png"
 DEFAULT_REPORT = DEFAULT_EXTRACTED_DIR / "manual_overlay_candidate_review_report.json"

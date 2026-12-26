@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-09-10T16:54:30Z",
+  "generated_at": "2026-12-25T20:15:28Z",
   "source": "locales.json",
   "source_encoding": "row-major signed-int16 little-endian; locale id per chunk, 0 means none",
   "classification_basis": "Client style codes plus user-confirmed lawful/criminal town classifications",

@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXTRACTED_DIR = ROOT / ".analysis" / "rogue_data_vpack_2026-12-23"
+DEFAULT_EXTRACTED_DIR = ROOT / ".analysis" / "rogue_data_vpack_2026-12-26"
 DEFAULT_IMAGE_OUTPUT = DEFAULT_EXTRACTED_DIR / "Warfronts_candidate.png"
 DEFAULT_DATA_OUTPUT = DEFAULT_EXTRACTED_DIR / "warfronts_candidate.json"
 LIVE_IMAGE_OUTPUT = (ROOT / "img" / "Warfronts.png").resolve()

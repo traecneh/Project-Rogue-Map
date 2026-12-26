@@ -7,7 +7,7 @@ The map image and client-derived region layers are generated from local Project 
 ## Important Paths
 
 - Local client install: `C:\Users\traec\Desktop\Project Rogue\Client`
-- Current extracted VPACK data: `.analysis\rogue_data_vpack_2026-12-23`
+- Current extracted VPACK data: `.analysis\rogue_data_vpack_2026-12-26`
 - Live map image served by the app: `img\Map_Combined.png`
 - Lightweight external-preview image: `img\Map_Combined-preview.webp`
 - Client-derived locale overlay: `img\Locales.png`
@@ -69,7 +69,7 @@ Rebuild from the matching terrain, graphics and Art Lab placement audit. From th
 
 ```powershell
 python tools\generate_game_view.py `
-  --graphics ..\project-rogue-codex\generated-output\game-audit-2026-12-23\graphics `
+  --graphics .analysis\rogue_graphics_vpack_2026-12-26 `
   --placements "$HOME\Documents\ChatGPT\Project Rogue - Art\artifacts\pilots\object-location-audit\placements.json"
 ```
 

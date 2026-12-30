@@ -6,7 +6,8 @@
     53,
     60,
     277,
-    497
+    497,
+    504
   ],
   "sourceMapSha256": "86955f7dd6a4d1edbb0b707fd17eb51895058497520c4503f57af2813277d748",
   "floors": {
@@ -31,15 +32,15 @@
       "offsetX": 4096,
       "width": 4096,
       "height": 4096,
-      "sha256": "7495eda1ee0a854bfc10baafd2bf63bf2fbb3c68bdd13533e42adcec8e92b143",
-      "regions": 404,
-      "walkableTiles": 567258,
+      "sha256": "f4ad14b8bc2e853d5f30ae77765e56b422ee0dff39be04e40580c880f3e6680b",
+      "regions": 410,
+      "walkableTiles": 566601,
       "hierarchy": {
         "file": "underground-hierarchy.bin",
         "encoding": "gzip",
-        "decodedBytes": 656348,
-        "sha256": "47800b0ac3fc500cb9a41d3103d717645b1a60566be71011c99ad148e2846ccf",
-        "gridSha256": "7495eda1ee0a854bfc10baafd2bf63bf2fbb3c68bdd13533e42adcec8e92b143"
+        "decodedBytes": 653792,
+        "sha256": "03a9a702185a2ee8a03accd3b95b9335ae792c2361b7b15bea0bb8068edaa2e2",
+        "gridSha256": "f4ad14b8bc2e853d5f30ae77765e56b422ee0dff39be04e40580c880f3e6680b"
       }
     }
   }

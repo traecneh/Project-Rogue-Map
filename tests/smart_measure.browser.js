@@ -89,14 +89,18 @@ async (page) => {
   await fireAndCancel({ x: 2222, y: 3078 }, '#btnFloorUnderground');
   await page.waitForTimeout(200);
   check((await state()).points === 0 && (await state()).active === 'false', 'Floor switching cancels pending paths');
-  await newRoute(); await fire({ x: 6099, y: 1762 }); await settled();
-  check((await state()).hint === 'Choose a walkable tile.' && (await state()).points === 0, 'Underground void is blocked');
+  await newRoute();
+  for (const point of [{ x: 6099, y: 1762 }, { x: 7232, y: 693 }]) {
+    await fire(point); await settled();
+    const blocked = await state();
+    check(blocked.hint === 'Choose a walkable tile.' && blocked.points === 0, `Underground tile ${point.x}, ${point.y} must be blocked`);
+  }
   await fire({ x: 5320, y: 680 }); await settled();
   await fire({ x: 5360, y: 760 }); await settled();
   check((await state()).stats.startsWith('117 tiles') && (await state()).points === 2, 'Underground coordinates route on the correct floor');
   await page.getByRole('button', { name: 'Overworld', exact: true }).click();
   check((await state()).stats.startsWith('1132 tiles'), 'Completed routes remain independent per floor');
-  passed.push('Floor cancellation, Underground routing and void, saved floor routes');
+  passed.push('Floor cancellation, Underground routing, void and brown mountain, saved floor routes');
 
   await newRoute(); await fire({ x: 800, y: 600 }); await settled();
   const longStarted = Date.now();

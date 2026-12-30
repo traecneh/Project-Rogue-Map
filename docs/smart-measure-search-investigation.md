@@ -9,6 +9,8 @@ four-ID terrain rule. The checked-in route fixtures use the corrected terrain.
 
 Smart Measure also blocks gray mountain ID `497`, confirmed at Overworld
 `(1252, 1930)`. It uses the same sprite as `53` with shadow emission disabled.
+Underground brown mountain ID `504` at `(7232, 693)` is also blocked. This leaves
+six isolated edge tiles of type `503` around the Isle of Dread.
 All 12 reference distances remained unchanged in a fresh full-grid breadth-first search.
 
 ## Implemented follow-up

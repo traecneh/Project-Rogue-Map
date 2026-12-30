@@ -7,6 +7,10 @@ All 12 reference distances were rechecked with full-grid breadth-first search.
 other references are unchanged. Historical measurements below use the earlier
 four-ID terrain rule. The checked-in route fixtures use the corrected terrain.
 
+Smart Measure also blocks gray mountain ID `497`, confirmed at Overworld
+`(1252, 1930)`. It uses the same sprite as `53` with shadow emission disabled.
+All 12 reference distances remained unchanged in a fresh full-grid breadth-first search.
+
 ## Implemented follow-up
 
 The recommended hybrid strategy is now implemented. The original investigation

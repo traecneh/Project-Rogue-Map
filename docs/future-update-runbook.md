@@ -82,8 +82,9 @@ python tools\render_map_candidate.py `
 
 Regenerate Smart Measure's walking grids and cluster routing hierarchies from the
 same extracted map (requires Node.js and the existing Python dependencies). These
-block tile IDs `0`, `1`, `53`, `60`, and `277`, using the map's client-blueprint layer rule.
-ID `277` is a second gray mountain variant, confirmed at Overworld `(1355, 3539)`:
+block tile IDs `0`, `1`, `53`, `60`, `277`, and `497`, using the map's client-blueprint layer rule.
+Gray mountain variants include `277` at Overworld `(1355, 3539)` and `497` at `(1252, 1930)`.
+Tile `497` shares the artwork of `53` with shadow emission disabled.
 
 ```powershell
 python tools\generate_navigation.py --extracted-dir .analysis\rogue_data_vpack_YYYY-MM-DD

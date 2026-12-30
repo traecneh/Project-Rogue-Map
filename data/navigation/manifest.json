@@ -5,7 +5,8 @@
     1,
     53,
     60,
-    277
+    277,
+    497
   ],
   "sourceMapSha256": "86955f7dd6a4d1edbb0b707fd17eb51895058497520c4503f57af2813277d748",
   "floors": {
@@ -14,15 +15,15 @@
       "offsetX": 0,
       "width": 4096,
       "height": 4096,
-      "sha256": "b4c06fe550c8c26be462bc710eec4fb9b5595859b86467b9f90fe56d404b7647",
+      "sha256": "f30f7aa036e029b2f8f4933e3be83febe409f7a203a7bc70678ecf26d49eaecd",
       "regions": 4797,
-      "walkableTiles": 6473237,
+      "walkableTiles": 6472871,
       "hierarchy": {
         "file": "overworld-hierarchy.bin",
         "encoding": "gzip",
         "decodedBytes": 9451192,
-        "sha256": "a0f19796598b904785f573245f5a0ceef310b1eec70186ac57ca62e48fc1e591",
-        "gridSha256": "b4c06fe550c8c26be462bc710eec4fb9b5595859b86467b9f90fe56d404b7647"
+        "sha256": "71eef1f6be899914b72e652cc1f1228a8c347d9d0eb54b45c3b9e48fa5e44dd5",
+        "gridSha256": "f30f7aa036e029b2f8f4933e3be83febe409f7a203a7bc70678ecf26d49eaecd"
       }
     },
     "underground": {
